@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tileset viewer</title>
+    <style>
+      body { margin: 0; padding: 16px; background: #000; color: #ccc; font: 12px monospace; }
+      h1 { font-size: 14px; color: #fff; }
+      .group { margin: 16px 0 6px; color: #d4af37; text-transform: uppercase; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+      .tile { background: #0b0b10; border: 1px solid #222; padding: 6px; text-align: center; }
+      .tile canvas { width: 64px; height: 64px; image-rendering: pixelated; background: #1c1c26; }
+      .ascii { font-size: 20px; height: 26px; }
+      .bad { border-color: #f33; }
+      #status { color: #3f8; }
+      #status.err { color: #f33; }
+    </style>
+  </head>
+  <body>
+    <h1>ASCII Tower tileset — sprite ↔ ASCII</h1>
+    <div id="status"></div>
+    <div id="sheet"></div>
+    <script type="module" src="/src/tiles/preview.ts"></script>
+  </body>
+</html>

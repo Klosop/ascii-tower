@@ -1,0 +1,169 @@
+body {
+  margin: 0;
+  padding: 0;
+  background-color: #000;
+  color: #fff;
+  font-family: 'Fira Code', monospace;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+  overflow: hidden;
+  touch-action: none;
+}
+
+#terminal {
+  position: relative;
+  margin: 0;
+  font-family: monospace;
+  font-size: min(4.5vw, 4vh);
+  line-height: 1.1;
+  text-align: center;
+  user-select: none;
+}
+
+
+.player { color: #00e5ff; font-weight: bold; }
+.enemy { color: #00ff41; font-weight: bold; }
+.projectile { color: #00ff41; font-weight: bold; }
+.gold { color: #ffff00; }
+.emerald { color: #00ff00; }
+.chest { 
+  color: #d4af37; 
+  display: inline-flex;
+  width: 1ch;
+  justify-content: center;
+  transform: translate(0.0ch, 0.4ch);
+}
+.boulder { 
+  color: #888888; 
+  display: inline-flex;
+  width: 1ch;
+  justify-content: center;
+  transform: translate(0.0ch, 0.5ch);
+}
+.chest-looted {
+  color: #888888;
+  opacity: 0.6;
+  display: inline-flex;
+  width: 1ch;
+  justify-content: center;
+  transform: translate(0.0ch, 0.4ch);
+}
+.wall {
+  color: #888888;
+  display: inline-flex;
+  width: 1ch;
+  justify-content: center;
+  transform: translate(0.0ch, 0.5ch) scale(1.3);
+}
+.corpse { 
+  color: #558855; 
+  font-weight: bold;
+  display: inline-flex;
+  width: 1ch;
+  justify-content: center;
+  position: relative;
+  transform: translate(0ch, 0ch);
+}
+.explosion {
+  display: inline-flex;
+  width: 1ch;
+  justify-content: center;
+  transform: translate(-0.35ch, 0.3ch);
+}
+.particle {
+  display: inline-flex;
+  width: 1ch;
+  justify-content: center;
+  transform: translate(0ch, 0ch);
+}
+.heart { color: #ff3333; }
+.fire { 
+  color: #ff3300; 
+  animation: flicker 0.3s infinite alternate ease-in-out; 
+}
+
+@keyframes flicker {
+  0% { color: #ff3300; text-shadow: 0 0 5px #ff3300; }
+  100% { color: #ff9900; text-shadow: 0 0 10px #ff9900; }
+}
+
+.mauled {
+  color: #00ff41;
+  animation: flicker-mauled 0.3s infinite alternate ease-in-out;
+}
+@keyframes flicker-mauled {
+  0% { color: #00ff41; text-shadow: 0 0 5px #00ff41; }
+  100% { color: #88ff00; text-shadow: 0 0 10px #88ff00; }
+}
+
+.gold-glow {
+  color: #ffff00;
+  animation: flicker-gold 0.3s infinite alternate ease-in-out;
+}
+@keyframes flicker-gold {
+  0% { color: #ffff00; text-shadow: 0 0 5px #ffff00; }
+  100% { color: #ffcc00; text-shadow: 0 0 10px #ffcc00; }
+}
+
+.steps-icon {
+  color: #888888;
+  display: inline-block;
+  width: 1ch;
+  transform: translateX(-0.5ch); /* Adjust this value to align perfectly */
+}
+
+.safe-wall {
+  color: #00ffff;
+  display: inline-flex;
+  width: 1ch;
+  justify-content: center;
+  transform: translate(0.0ch, 0.5ch) scale(1.3);
+}
+.safe-floor {
+  color: #224444;
+}
+
+.merchant {
+  color: #ffaa00;
+  font-weight: bold;
+  animation: bounce 1s infinite;
+  display: inline-flex;
+  width: 1ch;
+  justify-content: center;
+}
+
+@keyframes bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-0.2ch); }
+}
+
+/* ---- Pixel tileset skin (src/tiles) ---- */
+:root { --tile: 1.1em; }
+.tile-row { display: flex; justify-content: center; height: var(--tile); line-height: 1; }
+.tile-cell {
+  position: relative;
+  display: inline-block;
+  width: var(--tile);
+  height: var(--tile);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+}
+.tile-overlay {
+  position: absolute;
+  inset: 0;
+  background-size: 100% 100%;
+  image-rendering: pixelated;
+  pointer-events: none;
+  z-index: 5;
+}
+.tile-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.15em;
+  background-size: 100% 100%;
+  image-rendering: pixelated;
+}
