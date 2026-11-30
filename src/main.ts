@@ -1,4 +1,5 @@
 import './style.css';
+import { audio } from './audio';
 import { Game } from './game';
 import { hasTiles, installTileset, toggleSkin } from './tiles/tileset';
 
@@ -20,6 +21,7 @@ let interactionStartTarget: HTMLElement | null = null;
 const SWIPE_THRESHOLD = 30;
 
 const handleTouchStart = (e: TouchEvent) => {
+  audio.unlock();
   touchStartX = e.changedTouches[0].screenX;
   touchStartY = e.changedTouches[0].screenY;
   interactionStartTarget = e.target as HTMLElement;
@@ -50,6 +52,7 @@ const handleTouchEnd = (e: TouchEvent) => {
 };
 
 const handleKeyDown = (e: KeyboardEvent) => {
+  audio.unlock();
   if (e.key === 'ArrowUp' || e.key === 'w') game.handleInput('up');
   else if (e.key === 'ArrowDown' || e.key === 's') game.handleInput('down');
   else if (e.key === 'ArrowLeft' || e.key === 'a') game.handleInput('left');
@@ -58,6 +61,8 @@ const handleKeyDown = (e: KeyboardEvent) => {
   
   // T: switch between the ASCII and pixel tileset
   if ((e.key === 't' || e.key === 'T') && hasTiles()) { toggleSkin(); game.render(); }
+  // M: toggle music
+  if (e.key === 'm' || e.key === 'M') { audio.toggleMusic(); game.render(); }
 
   // Quick Hotkeys
   if (e.key === '1') game.toggleSkill('pickaxe' as any); // If we add pickaxe active
@@ -68,6 +73,7 @@ const handleKeyDown = (e: KeyboardEvent) => {
 
 let isDragging = false;
 const handleMouseDown = (e: MouseEvent) => {
+  audio.unlock();
   isDragging = true;
   touchStartX = e.screenX;
   touchStartY = e.screenY;
@@ -108,6 +114,7 @@ window.addEventListener('resize', () => game.handleResize());
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     game.destroy();
+    audio.destroy();
     window.removeEventListener('touchstart', handleTouchStart);
     window.removeEventListener('touchend', handleTouchEnd);
     window.removeEventListener('keydown', handleKeyDown);

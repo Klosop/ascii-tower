@@ -1,3 +1,4 @@
+import { audio } from './audio';
 import { entityTile, getSkin, hasTiles, icon, overlayTile, pixelOn, tileCell, tileOverlay, toggleSkin } from './tiles/tileset';
 
 type EntityType = 'player' | 'enemy' | 'gold' | 'chest' | 'fire' | 'wall' | 'boulder' | 'empty' | 'corpse' | 'explosion' | 'particle' | 'footprint' | 'floating_text' | 'projectile' | 'warning' | 'safe_floor' | 'safe_wall' | 'merchant';
@@ -87,6 +88,26 @@ export class Game {
   private highestY = 0;
   private deathCause: 'fire' | 'enemy' = 'fire';
   public bloodySteps: number = 0;
+  private wasInSafeZone = false;
+
+  private getFireProximity(): number {
+    const dist = Math.max(0, this.player.y - this.fireY);
+    return Math.max(0, Math.min(1, 1 - dist / 10));
+  }
+
+  private syncMusic(): void {
+    if (this.gameState === 'dead' || this.gameState === 'dying' || this.gameState === 'exit') {
+      audio.setMusicState('silent');
+    } else if (this.gameState === 'main_menu' || this.gameState === 'bestiary' || this.gameState === 'options_menu' || this.gameState === 'dev_menu') {
+      audio.setMusicState('menu');
+    } else if (this.gameState === 'shop_menu' || this.gameState === 'merchant') {
+      audio.setMusicState('safe');
+    } else {
+      const inSafe = this.entities.some(e => e.x === this.player.x && e.y === this.player.y && e.type === 'safe_floor');
+      if (inSafe) audio.setMusicState('safe');
+      else audio.setMusicState('dungeon', this.getFireProximity());
+    }
+  }
 
   constructor() {
     this.player = { x: 5, y: 0, type: 'player', char: '@', hp: this.maxHp };
@@ -99,24 +120,31 @@ export class Game {
     this.render();
     window.addEventListener('dev_menu', () => {
        if (this.gameState === 'main_menu') {
+           audio.unlock();
+           audio.playMenuSelect();
            this.gameState = 'dev_menu';
            this.menuSelection = 0;
+           this.syncMusic();
            this.render();
        }
     });
     window.addEventListener('menu_hover', ((e: CustomEvent) => {
        if (this.menuSelection !== e.detail) {
            this.menuSelection = e.detail;
+           audio.playMenuMove();
            this.render();
        }
     }) as EventListener);
     window.addEventListener('menu_click', ((e: CustomEvent) => {
+       audio.unlock();
        this.menuSelection = e.detail;
        this.handleInput('wait');
     }) as EventListener);
 
     (window as any).openStats = () => {
        if (this.gameState === 'playing') {
+           audio.unlock();
+           audio.playMenuSelect();
            this.gameState = 'stats_menu';
            this.menuSelection = 0;
            this.render();
@@ -125,6 +153,8 @@ export class Game {
 
     (window as any).openInv = () => {
        if (this.gameState === 'playing') {
+           audio.unlock();
+           audio.playMenuSelect();
            this.gameState = 'inv_menu';
            this.menuSelection = 0;
            this.render();
@@ -155,8 +185,10 @@ export class Game {
     this.bloodySteps = 0;
     this.turnTimer = 10000; // Restored to 10 seconds
     this.lastWallRow = 0;
+    this.wasInSafeZone = false;
 
     this.generateWorldTo(this.cameraY + this.visibleRows + 5);
+    this.syncMusic();
     this.render();
   }
 
@@ -166,8 +198,10 @@ export class Game {
   }
 
   public toggleSkill(skill: 'dash' | 'kick') {
+      audio.unlock();
       if (this.activeSkill === skill) this.activeSkill = null;
       else this.activeSkill = skill;
+      audio.playMenuSelect();
       this.render();
   }
 
@@ -342,12 +376,15 @@ export class Game {
   }
 
   public handleInput(dir: string, actionModifier?: 'dash' | 'kick') {
+    audio.unlock();
     if (this.gameState === 'merchant') return;
 
     if (this.gameState === 'main_menu') {
+      const prevSel = this.menuSelection;
       if (dir === 'up') this.menuSelection = Math.max(0, this.menuSelection - 1);
       else if (dir === 'down') this.menuSelection = Math.min(3, this.menuSelection + 1);
       else if (dir === 'right' || dir === 'wait') {
+        audio.playMenuSelect();
         if (this.menuSelection === 0) {
           this.startGame();
         } else if (this.menuSelection === 1) {
@@ -358,24 +395,30 @@ export class Game {
         } else if (this.menuSelection === 3) {
           this.gameState = 'exit';
         }
+        this.syncMusic();
       }
+      if (this.menuSelection !== prevSel && (dir === 'up' || dir === 'down')) audio.playMenuMove();
       this.render();
       return;
     }
 
     if (this.gameState === 'bestiary') {
       if (dir === 'wait') {
+        audio.playMenuSelect();
         this.gameState = 'main_menu';
         this.menuSelection = 1;
+        this.syncMusic();
       }
       this.render();
       return;
     }
 
     if (this.gameState === 'dev_menu') {
+      const prevSel = this.menuSelection;
       if (dir === 'up') this.menuSelection = Math.max(0, this.menuSelection - 1);
       else if (dir === 'down') this.menuSelection = Math.min(3, this.menuSelection + 1);
       else if (dir === 'right' || dir === 'wait') {
+         audio.playMenuSelect();
          if (this.menuSelection === 0) {
             this.startGame();
             const nextSafeZone = Math.ceil((this.player.y + 1) / 100) * 100;
@@ -385,8 +428,10 @@ export class Game {
             this.fireY = nextSafeZone - 5;
             this.generateWorldTo(this.cameraY + this.visibleRows + 5);
             this.gold += 10000;
+            this.syncMusic();
         } else if (this.menuSelection === 1) {
            this.emeralds += 1000;
+           audio.playEmeraldPickup();
         } else if (this.menuSelection === 2) {
            this.emeralds = 0;
            this.highScore = 0;
@@ -395,35 +440,44 @@ export class Game {
         } else if (this.menuSelection === 3) {
            this.gameState = 'main_menu';
            this.menuSelection = 0;
+           this.syncMusic();
         }
       }
+      if (this.menuSelection !== prevSel && (dir === 'up' || dir === 'down')) audio.playMenuMove();
       this.render();
       return;
     }
 
     if (this.gameState === 'shop_menu') {
       if (!this.shopCategory) {
+        const prevSel = this.menuSelection;
         if (dir === 'up') this.menuSelection = Math.max(0, this.menuSelection - 1);
         else if (dir === 'down') this.menuSelection = Math.min(4, this.menuSelection + 1);
         else if (dir === 'right' || dir === 'wait') {
+           audio.playMenuSelect();
            if (this.menuSelection === 4) {
              this.gameState = 'playing';
+             this.syncMusic();
            } else {
              const categories = ['Items', 'Equipment', 'Training', 'Upgrades'];
              this.shopCategory = categories[this.menuSelection];
              this.menuSelection = 0;
            }
         }
+        if (this.menuSelection !== prevSel && (dir === 'up' || dir === 'down')) audio.playMenuMove();
       } else {
+        const prevSel = this.menuSelection;
         if (dir === 'up') this.menuSelection = Math.max(0, this.menuSelection - 1);
         else if (dir === 'down') this.menuSelection = Math.min(2, this.menuSelection + 1);
         else if (dir === 'left') {
+            audio.playMenuSelect();
             const categories = ['Items', 'Equipment', 'Training', 'Upgrades'];
             this.menuSelection = categories.indexOf(this.shopCategory);
             this.shopCategory = null;
         } else if (dir === 'right' || dir === 'wait') {
            const idx = this.menuSelection;
            if (idx === 2) {
+             audio.playMenuSelect();
              const categories = ['Items', 'Equipment', 'Training', 'Upgrades'];
              this.menuSelection = categories.indexOf(this.shopCategory);
              this.shopCategory = null;
@@ -436,19 +490,24 @@ export class Game {
                  this.emeralds -= cost;
                  localStorage.setItem('ascent_emeralds', this.emeralds.toString());
                  this.entities.push({ x: this.player.x, y: this.player.y, type: 'floating_text', char: '', text: 'Upgraded!', color: '#50C878', spawnTime: performance.now() });
+                 audio.playShopBuy();
                } else {
                  this.entities.push({ x: this.player.x, y: this.player.y, type: 'floating_text', char: '', text: 'Not enough emeralds!', color: '#ff3333', spawnTime: performance.now() });
+                 audio.playShopError();
                }
              } else {
                if (this.gold >= cost) {
                  this.gold -= cost;
                  this.entities.push({ x: this.player.x, y: this.player.y, type: 'floating_text', char: '', text: 'Bought!', color: '#d4af37', spawnTime: performance.now() });
+                 audio.playShopBuy();
                } else {
                  this.entities.push({ x: this.player.x, y: this.player.y, type: 'floating_text', char: '', text: 'Not enough gold!', color: '#ff3333', spawnTime: performance.now() });
+                 audio.playShopError();
                }
              }
            }
         }
+        if (this.menuSelection !== prevSel && (dir === 'up' || dir === 'down')) audio.playMenuMove();
       }
       this.render();
       return;
@@ -457,7 +516,9 @@ export class Game {
     if (this.gameState === 'stats_menu') {
        if (dir === 'left' || dir === 'right') {
           this.statsTab = this.statsTab === 'Stats' ? 'Upgrades' : 'Stats';
+          audio.playMenuMove();
        } else if (dir === 'wait') {
+          audio.playMenuSelect();
           this.gameState = 'playing';
        }
       this.render();
@@ -466,15 +527,20 @@ export class Game {
 
     if (this.gameState === 'inv_menu') {
        const activeList = this.invTab === 'Items' ? this.inventory : this.equipment;
+       const prevSel = this.menuSelection;
        if (dir === 'left' || dir === 'right') {
           this.invTab = this.invTab === 'Items' ? 'Equipment' : 'Items';
           this.menuSelection = 0;
+          audio.playMenuMove();
        } else if (dir === 'up') {
           this.menuSelection = Math.max(0, this.menuSelection - 1);
+          if (this.menuSelection !== prevSel) audio.playMenuMove();
        } else if (dir === 'down') {
           this.menuSelection = Math.min(activeList.length, this.menuSelection + 1);
+          if (this.menuSelection !== prevSel) audio.playMenuMove();
        } else if (dir === 'wait') {
           if (this.menuSelection === activeList.length) {
+             audio.playMenuSelect();
              this.gameState = 'playing';
           } else if (activeList.length > 0) {
              const invEntry = activeList[this.menuSelection];
@@ -485,6 +551,7 @@ export class Game {
                    activeList.splice(this.menuSelection, 1);
                 }
                 this.entities.push({ x: this.player.x, y: this.player.y, type: 'floating_text', char: '', text: '+5 HP', color: '#00ff00', spawnTime: performance.now() });
+                audio.playPotionHeal();
              }
              if (this.menuSelection >= activeList.length) this.menuSelection = Math.max(0, activeList.length);
           }
@@ -494,16 +561,28 @@ export class Game {
     }
 
     if (this.gameState === 'options_menu') {
+      const prevSel = this.menuSelection;
       if (dir === 'up') this.menuSelection = Math.max(0, this.menuSelection - 1);
-      else if (dir === 'down') this.menuSelection = Math.min(2, this.menuSelection + 1);
+      else if (dir === 'down') this.menuSelection = Math.min(4, this.menuSelection + 1);
       else if (this.menuSelection === 0 && (dir === 'left' || dir === 'right' || dir === 'wait')) {
         this.gameMode = this.gameMode === 'timer' ? 'turn' : 'timer';
+        audio.playMenuSelect();
       } else if (this.menuSelection === 1 && (dir === 'left' || dir === 'right' || dir === 'wait')) {
         if (hasTiles()) toggleSkin();
-      } else if (this.menuSelection === 2 && (dir === 'right' || dir === 'wait')) {
+        audio.playMenuSelect();
+      } else if (this.menuSelection === 2 && (dir === 'left' || dir === 'right' || dir === 'wait')) {
+        audio.toggleMusic();
+        audio.playMenuSelect();
+      } else if (this.menuSelection === 3 && (dir === 'left' || dir === 'right' || dir === 'wait')) {
+        audio.toggleSfx();
+        audio.playMenuSelect();
+      } else if (this.menuSelection === 4 && (dir === 'right' || dir === 'wait')) {
+        audio.playMenuSelect();
         this.gameState = 'main_menu';
         this.menuSelection = 1;
+        this.syncMusic();
       }
+      if (this.menuSelection !== prevSel && (dir === 'up' || dir === 'down')) audio.playMenuMove();
       this.render();
       return;
     }
@@ -512,8 +591,10 @@ export class Game {
 
     if (this.gameState === 'dead') {
       if (dir !== 'wait') {
+        audio.playMenuSelect();
         this.gameState = 'main_menu';
         this.menuSelection = 0;
+        this.syncMusic();
         this.render();
       }
       return;
@@ -541,8 +622,10 @@ export class Game {
         if (inSafeZone && this.fireY > safeZoneStart - 1) {
            this.fireY = safeZoneStart - 1;
         }
+        audio.playFireTick(this.getFireProximity());
 
         const engulfed = this.entities.filter(e => e.type === 'enemy' && e.y <= this.fireY);
+        if (engulfed.length > 0) audio.playEnemyDeath();
         engulfed.forEach(e => {
              this.score += this.getEnemyScore(e.subType);
              const gold = this.getEnemyGold(e.subType);
@@ -565,6 +648,7 @@ export class Game {
       // The timer keeps ticking independently of player turns
     }
 
+    this.syncMusic();
     this.render();
   }
 
@@ -622,8 +706,10 @@ export class Game {
                 kickedEnemy.y = pushY;
                 this.entities.push({ x: kickedEnemy.x, y: kickedEnemy.y, type: 'floating_text', char: '', text: 'KICK!', color: '#ff8800', spawnTime: performance.now() });
                 kickedEnemy.stunnedTurns = 1;
+                audio.playKick();
             } else {
                 this.entities.push({ x: kickedEnemy.x, y: kickedEnemy.y, type: 'floating_text', char: '', text: 'BLOCKED', color: '#888888', spawnTime: performance.now() });
+                audio.playBlocked();
             }
 
             if (hitWall) {
@@ -631,12 +717,14 @@ export class Game {
                 kickedEnemy.hp = (kickedEnemy.hp || 1) - dmg;
                 kickedEnemy.lastDamageTime = performance.now();
                 this.entities.push({ x: kickedEnemy.x, y: kickedEnemy.y, type: 'floating_text', char: '', text: `-${dmg}`, color: '#ff3333', spawnTime: performance.now() });
+                audio.playAttackHit();
 
                 if (pushBlock && pushBlock.type === 'enemy') {
                     pushBlock.hp = (pushBlock.hp || 1) - dmg;
                     pushBlock.lastDamageTime = performance.now();
                     this.entities.push({ x: pushBlock.x, y: pushBlock.y, type: 'floating_text', char: '', text: `-${dmg}`, color: '#ff3333', spawnTime: performance.now() });
                     if (pushBlock.hp <= 0) {
+                        audio.playEnemyDeath();
                         this.score += this.getEnemyScore(pushBlock.subType);
                         const gold = this.getEnemyGold(pushBlock.subType);
                         this.gold += gold;
@@ -655,6 +743,7 @@ export class Game {
                 }
 
                 if (kickedEnemy.hp <= 0) {
+                    audio.playEnemyDeath();
                     this.score += this.getEnemyScore(kickedEnemy.subType);
                     const gold = this.getEnemyGold(kickedEnemy.subType);
                     this.gold += gold;
@@ -673,6 +762,7 @@ export class Game {
             }
             return;
         } else {
+            audio.playBlocked();
             return;
         }
     } else if (actionModifier === 'dash' && this.dashCooldown === 0 && dir !== 'wait') {
@@ -693,11 +783,13 @@ export class Game {
           targetX = hitEnemy.x;
           targetY = hitEnemy.y;
           this.dashCooldown = 10;
+          audio.playDash();
        } else if (actualDist > 0) {
           targetX = this.player.x + dx * actualDist;
           targetY = this.player.y + dy * actualDist;
           this.dashCooldown = 10;
           actionModifier = undefined; // Process as normal move to empty space
+          audio.playDash();
        } else {
           targetX += dx;
           targetY += dy;
@@ -711,10 +803,10 @@ export class Game {
     if (this.kickCooldown > 0 && actionModifier !== 'kick') this.kickCooldown--;
 
     // Bounds
-    if (targetX < 0 || targetX >= this.width) return;
+    if (targetX < 0 || targetX >= this.width) { audio.playBlocked(); return; }
 
     // Prevent walking off the bottom of the screen
-    if (targetY < this.cameraY) return;
+    if (targetY < this.cameraY) { audio.playBlocked(); return; }
 
     if (dir !== 'wait') {
       const wallEnt = this.entities.find(e => (e.type === 'wall' || e.type === 'boulder' || e.type === 'safe_wall') && e.x === targetX && e.y === targetY);
@@ -727,9 +819,11 @@ export class Game {
                   if (index > -1) this.entities.splice(index, 1);
                   this.entities.push({ x: targetX, y: targetY, type: 'particle', char: '#', color: '#888', spawnTime: performance.now() });
                   this.entities.push({ x: targetX, y: targetY, type: 'floating_text', char: '', text: '-1 Pickaxe', color: '#aaaaaa', spawnTime: performance.now() });
+                  audio.playPickaxeBreak();
                   return; // Don't move into it, just mine it
               }
           }
+          audio.playBlocked();
           return; // Blocked
       }
 
@@ -742,7 +836,9 @@ export class Game {
             enemy.hp = (enemy.hp || 1) - dmg;
             enemy.lastDamageTime = performance.now();
             this.entities.push({ x: enemy.x, y: enemy.y, type: 'floating_text', char: '', text: `-${dmg}`, color: '#ff3333', spawnTime: performance.now() });
+            audio.playAttackHit();
             if (enemy.hp <= 0) {
+                audio.playEnemyDeath();
                 this.score += this.getEnemyScore(enemy.subType);
                 const gold = this.getEnemyGold(enemy.subType);
                 this.gold += gold;
@@ -773,8 +869,11 @@ export class Game {
 
         const dmgText = isCrit ? `-${damage} CRIT!` : `-${damage}`;
         this.entities.push({ x: enemy.x, y: enemy.y, type: 'floating_text', char: '', text: dmgText, color: isCrit ? '#ffaa00' : '#ff3333', spawnTime: performance.now() });
+        if (isCrit) audio.playCritHit();
+        else audio.playAttackHit();
 
         if (enemy.hp <= 0) {
+          audio.playEnemyDeath();
           this.score += this.getEnemyScore(enemy.subType);
           const gold = this.getEnemyGold(enemy.subType);
           this.gold += gold;
@@ -805,6 +904,8 @@ export class Game {
         this.gameState = 'shop_menu';
         this.shopCategory = null;
         this.menuSelection = 0;
+        audio.playMenuSelect();
+        this.syncMusic();
         this.render();
         return; // Block movement
       }
@@ -813,6 +914,7 @@ export class Game {
       if (gold) {
         this.gold += 1;
         this.entities = this.entities.filter(e => e !== gold);
+        audio.playGoldPickup();
       }
 
       const chest = this.entities.find(e => e.type === 'chest' && e.x === targetX && e.y === targetY);
@@ -825,6 +927,7 @@ export class Game {
              this.score += 5;
              chest.looted = true;
              this.entities.push({ x: targetX, y: targetY, type: 'floating_text', char: '', text: `+♦${emeralds}`, color: '#00ffaa', spawnTime: performance.now() });
+             audio.playChestPurpleOpen();
 
              const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1]];
              for (const [dx, dy] of dirs) {
@@ -842,6 +945,7 @@ export class Game {
              this.score += 5;
              chest.looted = true;
              this.entities.push({ x: targetX, y: targetY, type: 'floating_text', char: '', text: `+●${coins}`, color: '#ffff00', spawnTime: performance.now() });
+             audio.playChestOpen();
 
              if (Math.random() < 0.2) {
                 let invEntry = this.inventory.find(i => i.item === 'HP Potion');
@@ -873,8 +977,16 @@ export class Game {
       }
     }
 
+      const moved = targetX !== this.player.x || targetY !== this.player.y;
       this.player.x = targetX;
       this.player.y = targetY;
+      if (moved) audio.playFootstep();
+
+      const nowInSafeZone = this.entities.some(e => e.x === targetX && e.y === targetY && e.type === 'safe_floor');
+      if (nowInSafeZone && !this.wasInSafeZone) {
+        audio.playSafeZoneReached();
+      }
+      this.wasInSafeZone = nowInSafeZone;
 
       const corpse = this.entities.find(e => e.x === targetX && e.y === targetY && e.type === 'corpse');
       if (corpse) {
@@ -989,9 +1101,11 @@ export class Game {
                   if (!enemy.prepareToShoot) {
                      enemy.prepareToShoot = true;
                      this.entities.push({ x: enemy.x, y: enemy.y, type: 'floating_text', char: '', text: '!', color: '#ff0000' });
+                     audio.playArcherCharge();
                      break;
                   } else {
                      enemy.prepareToShoot = false;
+                     audio.playArcherFire();
                      for (let d = 1; d < dist; d++) {
                         const pathX = enemy.x + pDx * d;
                         const pathY = enemy.y + pDy * d;
@@ -1002,6 +1116,7 @@ export class Game {
                             enemyInPath.hp = (enemyInPath.hp || 1) - 1;
                             this.entities.push({ x: pathX, y: pathY, type: 'floating_text', char: '', text: '-1', color: '#00ff41' });
                             if (enemyInPath.hp <= 0) {
+                                audio.playEnemyDeath();
                                 this.score += this.getEnemyScore(enemyInPath.subType);
                                 const gold = this.getEnemyGold(enemyInPath.subType);
                                 this.gold += gold;
@@ -1085,10 +1200,12 @@ export class Game {
                             const entIndex = this.entities.indexOf(blockEnt);
                             if (entIndex > -1) this.entities.splice(entIndex, 1);
                             this.entities.push({ x: currentX, y: currentY, type: 'particle', char: '#', dx: Math.random() - 0.5, dy: Math.random() - 0.5, color: '#888' });
+                            audio.playPickaxeBreak();
                         } else if (blockEnt.type === 'enemy') {
                             blockEnt.hp = (blockEnt.hp || 1) - 1;
                             this.entities.push({ x: currentX, y: currentY, type: 'floating_text', char: '', text: '-1', color: '#ff3333', spawnTime: performance.now() });
                             if (blockEnt.hp <= 0) {
+                                audio.playEnemyDeath();
                                 this.score += this.getEnemyScore(blockEnt.subType);
                                 const gold = this.getEnemyGold(blockEnt.subType);
                                 this.gold += gold;
@@ -1174,10 +1291,12 @@ export class Game {
                     enemy.prepareToShoot = true;
                     enemy.lightningTarget = { x: this.player.x, y: this.player.y };
                     this.entities.push({ x: enemy.lightningTarget.x, y: enemy.lightningTarget.y, type: 'warning', char: 'X', color: '#ffff00' });
+                    audio.playShamanWarn();
                 } else {
                     enemy.prepareToShoot = false;
                     enemy.cooldown = 1;
                     if (enemy.lightningTarget) {
+                        audio.playShamanStrike();
                         for (let dy = 0; dy <= 2; dy++) {
                             this.entities.push({ x: enemy.lightningTarget.x, y: enemy.lightningTarget.y + dy, type: 'particle', char: '|', dx: 0, dy: 0, color: '#00ffff' });
                         }
@@ -1194,6 +1313,7 @@ export class Game {
                             enemyOnTile.hp = (enemyOnTile.hp || 1) - 1;
                             this.entities.push({ x: enemy.lightningTarget.x, y: enemy.lightningTarget.y, type: 'floating_text', char: '', text: '-1', color: '#00ffff' });
                             if (enemyOnTile.hp <= 0) {
+                                audio.playEnemyDeath();
                                 this.score += this.getEnemyScore(enemyOnTile.subType);
                                 const gold = this.getEnemyGold(enemyOnTile.subType);
                                 this.gold += gold;
@@ -1250,10 +1370,14 @@ export class Game {
     this.lastDamageTime = performance.now();
     const dmgText = isCrit ? `-${finalAmount} CRIT!` : `-${finalAmount}`;
     this.entities.push({ x: this.player.x, y: this.player.y, type: 'floating_text', char: '', text: dmgText, color: isCrit ? '#ffaa00' : '#ff3333', spawnTime: performance.now() });
+    if (this.hp > 0) audio.playPlayerHurt(isCrit);
 
     if (this.hp <= 0 && this.gameState !== 'dead' && this.gameState !== 'dying') {
       this.gameState = 'dying';
       this.deathCause = cause;
+      this.syncMusic();
+      if (cause === 'fire') audio.playPlayerDeathFire();
+      else audio.playPlayerDeathMauled();
 
       if (this.score > this.highScore) {
         this.highScore = this.score;
@@ -1335,6 +1459,7 @@ export class Game {
              if (now - this.lastFireCatchupTime > 100) {
                  this.fireY++;
                  this.lastFireCatchupTime = now;
+                 audio.playFireTick(this.getFireProximity() * 0.5);
                  shouldRender = true;
              }
          }
@@ -1359,8 +1484,10 @@ export class Game {
           if (inSafeZone && this.fireY > safeZoneStart - 1) {
               this.fireY = safeZoneStart - 1;
           }
+          audio.playFireTick(this.getFireProximity());
 
           const engulfed = this.entities.filter(e => e.type === 'enemy' && e.y <= this.fireY);
+          if (engulfed.length > 0) audio.playEnemyDeath();
           engulfed.forEach(e => {
              this.score += this.getEnemyScore(e.subType);
              const gold = this.getEnemyGold(e.subType);
@@ -1376,6 +1503,7 @@ export class Game {
           });
 
           if (this.player.y <= this.fireY) this.takeDamage(2, 'fire');
+          this.syncMusic();
         }
         shouldRender = true; // render timer bar at 60fps
       } else {
@@ -1507,9 +1635,13 @@ export class Game {
       output += getMenuHtml(0, `Mode: ${modeStr}`);
       const skinStr = !hasTiles() ? '[ ASCII ]' : getSkin() === 'pixel' ? '[ Pixel ]' : '[ ASCII ]';
       output += getMenuHtml(1, `Tiles: ${skinStr}`);
-      output += getMenuHtml(2, 'Back');
+      const musicStr = audio.isMusicEnabled() ? '[ On ]' : '[ Off ]';
+      output += getMenuHtml(2, `Music: ${musicStr}`);
+      const sfxStr = audio.isSfxEnabled() ? '[ On ]' : '[ Off ]';
+      output += getMenuHtml(3, `SFX: ${sfxStr}`);
+      output += getMenuHtml(4, 'Back');
 
-      output += '\n<span style="font-size:0.5em">Swipe L/R to change mode</span>\n';
+      output += '\n<span style="font-size:0.5em">Swipe L/R to change setting</span>\n';
       output += '<span style="font-size:0.5em">Tap to select</span>\n';
       output += '</div>';
       terminal.innerHTML = output;
