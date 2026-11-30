@@ -28,6 +28,7 @@ const handleTouchStart = (e: TouchEvent) => {
 };
 
 const handleTouchEnd = (e: TouchEvent) => {
+  audio.unlock(); // iOS Safari only allows audio to start on touchend, not touchstart
   let target = interactionStartTarget || (e.target as HTMLElement);
   if (target && target.nodeType === 3) target = target.parentNode as HTMLElement;
   if (target && target.closest && (target.closest('#ascent-title') || target.closest('.interactive'))) return;

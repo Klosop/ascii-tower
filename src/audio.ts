@@ -6,9 +6,9 @@ export type MusicMood = 'menu' | 'dungeon' | 'safe' | 'silent';
 const STORAGE_MUSIC_KEY = 'ascent_music';
 const STORAGE_SFX_KEY = 'ascent_sfx';
 
-const MASTER_VOLUME = 0.35;
-const MUSIC_VOLUME = 0.38;
-const SFX_VOLUME = 0.85;
+const MASTER_VOLUME = 0.9;
+const MUSIC_VOLUME = 0.55;
+const SFX_VOLUME = 1.0;
 const MAX_SFX_VOICES = 14;
 
 const LOOKAHEAD_SEC = 0.12;
